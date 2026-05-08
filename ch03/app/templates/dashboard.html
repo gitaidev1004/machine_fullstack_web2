@@ -1,0 +1,513 @@
+{% extends "base.html" %}
+{% block title %}PCA 고객 분석 대시보드{% endblock %}
+
+{% block extra_styles %}
+.plotly-chart { min-height: 350px; }
+.loading-spinner { display: none; }
+.section-title { font-size: 1.1rem; font-weight: 700; color: #212529; margin-bottom: 1rem; border-bottom: 2px solid #dee2e6; padding-bottom: 0.4rem; }
+{% endblock %}
+
+{% block content %}
+<div class="row mb-3">
+  <div class="col-12">
+    <h5 class="fw-bold mb-0"><i class="bi bi-bar-chart-line"></i> 대시보드</h5>
+    <small class="text-muted">주성분 분석(PCA) 기반 고객 세그먼테이션 & 이상치 탐지</small>
+  </div>
+</div>
+
+<!-- 통계 카드 행 -->
+<div class="row g-3 mb-4" id="statsRow">
+  <div class="col-md-3">
+    <div class="card stat-card">
+      <div class="stat-value text-primary" id="totalCustomers">—</div>
+      <div class="stat-label"><i class="bi bi-people"></i> 총 고객 수</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card stat-card">
+      <div class="stat-value text-danger" id="anomalyCount">—</div>
+      <div class="stat-label"><i class="bi bi-exclamation-triangle"></i> 이상치 고객</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card stat-card">
+      <div class="stat-value text-success" id="clusterCount">—</div>
+      <div class="stat-label"><i class="bi bi-diagram-3"></i> 클러스터 수</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card stat-card">
+      <div class="stat-value text-warning" id="anomalyRate">—</div>
+      <div class="stat-label"><i class="bi bi-percent"></i> 이상치 비율</div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <!-- Scree Plot (EVR) -->
+  <div class="col-md-6">
+    <div class="card h-100">
+      <div class="card-header bg-white">
+        <span class="section-title mb-0">Scree Plot — 주성분별 설명 분산 비율</span>
+      </div>
+      <div class="card-body">
+        <canvas id="screePlot" height="220"></canvas>
+      </div>
+    </div>
+  </div>
+  <!-- 클러스터 분포 도넛 차트 -->
+  <div class="col-md-6">
+    <div class="card h-100">
+      <div class="card-header bg-white">
+        <span class="section-title mb-0">클러스터 고객 분포</span>
+      </div>
+      <div class="card-body d-flex align-items-center justify-content-center">
+        <canvas id="clusterDonut" height="220"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 고객 분석 폼 -->
+<div class="row g-3 mb-4">
+  <div class="col-12">
+    <div class="card">
+      <div class="card-header bg-primary text-white">
+        <span class="fw-bold"><i class="bi bi-search"></i> 고객 PCA 분석</span>
+        <small class="ms-2 opacity-75">데이터를 입력하고 분석을 실행하세요</small>
+      </div>
+      <div class="card-body">
+        <div class="row g-2">
+          <div class="col-md-2 col-sm-4">
+            <label class="form-label small fw-semibold">총 구매금액 (원)</label>
+            <input type="number" id="f_total_amount"   class="form-control form-control-sm" value="350000" min="0">
+          </div>
+          <div class="col-md-2 col-sm-4">
+            <label class="form-label small fw-semibold">구매 횟수</label>
+            <input type="number" id="f_purchase_count" class="form-control form-control-sm" value="12" min="0">
+          </div>
+          <div class="col-md-2 col-sm-4">
+            <label class="form-label small fw-semibold">평균 구매금액 (원)</label>
+            <input type="number" id="f_avg_amount"     class="form-control form-control-sm" value="29167" min="0">
+          </div>
+          <div class="col-md-2 col-sm-4">
+            <label class="form-label small fw-semibold">최근 구매 경과 일수</label>
+            <input type="number" id="f_recency_days"   class="form-control form-control-sm" value="8" min="0">
+          </div>
+          <div class="col-md-2 col-sm-4">
+            <label class="form-label small fw-semibold">최대 단건 구매 (원)</label>
+            <input type="number" id="f_max_single"     class="form-control form-control-sm" value="89000" min="0">
+          </div>
+          <div class="col-md-2 col-sm-4">
+            <label class="form-label small fw-semibold">방문 횟수</label>
+            <input type="number" id="f_visit_count"    class="form-control form-control-sm" value="25" min="0">
+          </div>
+          <div class="col-md-2 col-sm-4">
+            <label class="form-label small fw-semibold">평균 체류시간 (분)</label>
+            <input type="number" id="f_avg_duration"   class="form-control form-control-sm" value="18.5" min="0" step="0.1">
+          </div>
+          <div class="col-md-2 col-sm-4">
+            <label class="form-label small fw-semibold">클릭 수</label>
+            <input type="number" id="f_click_count"    class="form-control form-control-sm" value="72" min="0">
+          </div>
+          <div class="col-md-2 col-sm-4">
+            <label class="form-label small fw-semibold">장바구니 추가</label>
+            <input type="number" id="f_cart_add"       class="form-control form-control-sm" value="14" min="0">
+          </div>
+          <div class="col-md-2 col-sm-4">
+            <label class="form-label small fw-semibold">리뷰 작성 수</label>
+            <input type="number" id="f_review_count"   class="form-control form-control-sm" value="5" min="0">
+          </div>
+          <div class="col-md-2 col-sm-4">
+            <label class="form-label small fw-semibold">나이</label>
+            <input type="number" id="f_age"            class="form-control form-control-sm" value="32" min="14" max="90">
+          </div>
+          <div class="col-md-2 col-sm-4">
+            <label class="form-label small fw-semibold">이용 기간 (개월)</label>
+            <input type="number" id="f_tenure_months"  class="form-control form-control-sm" value="24" min="0">
+          </div>
+          <div class="col-12 mt-2">
+            <button class="btn btn-primary" onclick="runAnalysis()" id="analyzeBtn">
+              <i class="bi bi-play-circle"></i> PCA 분석 실행
+            </button>
+            <button class="btn btn-outline-secondary ms-2" onclick="resetForm()">
+              <i class="bi bi-arrow-counterclockwise"></i> 초기화
+            </button>
+            <span class="loading-spinner ms-2" id="spinner">
+              <span class="spinner-border spinner-border-sm text-primary"></span> 분석 중...
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 분석 결과 -->
+<div class="row g-3 mb-4" id="resultSection" style="display:none">
+  <!-- 결과 요약 -->
+  <div class="col-md-4">
+    <div class="card result-card h-100">
+      <div class="card-header bg-white fw-bold">
+        <i class="bi bi-clipboard-data"></i> 분석 결과 요약
+      </div>
+      <div class="card-body">
+        <table class="table table-sm table-borderless mb-0">
+          <tr>
+            <td class="text-muted small">세그먼트</td>
+            <td id="r_cluster_name" class="fw-bold"></td>
+          </tr>
+          <tr>
+            <td class="text-muted small">이상치 여부</td>
+            <td id="r_anomaly"></td>
+          </tr>
+          <tr>
+            <td class="text-muted small">이상치 점수</td>
+            <td id="r_anomaly_score" class="font-monospace small"></td>
+          </tr>
+          <tr>
+            <td class="text-muted small">PC1 값</td>
+            <td id="r_pc1" class="font-monospace small"></td>
+          </tr>
+          <tr>
+            <td class="text-muted small">PC2 값</td>
+            <td id="r_pc2" class="font-monospace small"></td>
+          </tr>
+          <tr>
+            <td class="text-muted small">설명 분산 비율</td>
+            <td id="r_evr" class="font-monospace small"></td>
+          </tr>
+        </table>
+      </div>
+    </div>
+  </div>
+  <!-- PC 공간 위치 (Plotly) -->
+  <div class="col-md-4">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-bold">
+        <i class="bi bi-map"></i> PCA 공간 위치
+      </div>
+      <div class="card-body p-2">
+        <div id="pcScatterPlot" style="height:260px;"></div>
+      </div>
+    </div>
+  </div>
+  <!-- 특성 기여도 (Chart.js) -->
+  <div class="col-md-4">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-bold">
+        <i class="bi bi-bar-chart-horizontal"></i> PC1 특성 기여도 (상위 8개)
+      </div>
+      <div class="card-body">
+        <canvas id="contribChart" height="240"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 이상치 목록 -->
+<div class="row g-3 mb-5">
+  <div class="col-12">
+    <div class="card">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-bold"><i class="bi bi-exclamation-circle text-danger"></i> 이상치 고객 목록</span>
+        <button class="btn btn-sm btn-outline-danger" onclick="loadAnomalies()">
+          <i class="bi bi-arrow-clockwise"></i> 새로고침
+        </button>
+      </div>
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-hover table-sm mb-0" id="anomalyTable">
+            <thead class="table-light">
+              <tr>
+                <th>고객 ID</th><th>세그먼트</th><th>이상치 점수</th>
+                <th>총 구매금액</th><th>구매 횟수</th><th>최근 구매 일수</th><th>클러스터</th>
+              </tr>
+            </thead>
+            <tbody id="anomalyTbody">
+              <tr><td colspan="7" class="text-center text-muted py-3">데이터 로딩 중...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<!-- Plotly.js -->
+<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+
+<script>
+// ── 전역 Chart 인스턴스
+let screePlotChart = null;
+let clusterDonutChart = null;
+let contribChartInstance = null;
+
+// ══════════════════════════════════════════
+// 페이지 로드 시 대시보드 통계 fetch
+// ══════════════════════════════════════════
+window.addEventListener('DOMContentLoaded', () => {
+  loadDashboardStats();
+  loadAnomalies();
+});
+
+async function loadDashboardStats() {
+  try {
+    const resp = await fetch('/api/v1/dashboard/stats');
+    const data = await resp.json();
+    if (data.error) { console.warn('DB 미연결:', data.error); return; }
+
+    document.getElementById('totalCustomers').textContent =
+        data.total_customers.toLocaleString();
+    document.getElementById('anomalyCount').textContent =
+        data.anomaly_count.toLocaleString();
+    document.getElementById('clusterCount').textContent =
+        (data.cluster_stats || []).length;
+    const rate = data.total_customers > 0
+        ? ((data.anomaly_count / data.total_customers) * 100).toFixed(1)
+        : '0.0';
+    document.getElementById('anomalyRate').textContent = rate + '%';
+
+    // Scree Plot
+    if (data.evr_chart_data && data.evr_chart_data.labels) {
+      drawScreePlot(data.evr_chart_data);
+    }
+    // 클러스터 도넛
+    if (data.cluster_stats && data.cluster_stats.length > 0) {
+      drawClusterDonut(data.cluster_stats);
+    }
+  } catch (e) {
+    console.warn('대시보드 통계 로드 실패 (DB 미연결):', e.message);
+  }
+}
+
+function drawScreePlot(evrData) {
+  if (screePlotChart) screePlotChart.destroy();
+  const ctx = document.getElementById('screePlot').getContext('2d');
+  screePlotChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: evrData.labels,
+      datasets: [
+        {
+          label: '개별 EVR (%)',
+          data: evrData.evr,
+          backgroundColor: 'rgba(13,110,253,0.6)',
+          yAxisID: 'y',
+        },
+        {
+          label: '누적 EVR (%)',
+          data: evrData.cumevr,
+          type: 'line',
+          borderColor: '#dc3545',
+          backgroundColor: 'transparent',
+          pointRadius: 4,
+          yAxisID: 'y',
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { position: 'top' } },
+      scales: {
+        y: { beginAtZero: true, max: 105,
+             title: { display: true, text: '분산 비율 (%)' } }
+      }
+    }
+  });
+}
+
+function drawClusterDonut(clusterStats) {
+  if (clusterDonutChart) clusterDonutChart.destroy();
+  const clusterNames = ['프리미엄', '일반 활성', '비활성'];
+  const colors = ['#0d6efd', '#198754', '#dc3545'];
+  const ctx = document.getElementById('clusterDonut').getContext('2d');
+  clusterDonutChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: clusterStats.map(s =>
+          `${clusterNames[s.cluster_label] || '클러스터 ' + s.cluster_label} (${s.total_customers}명)`),
+      datasets: [{
+        data: clusterStats.map(s => s.total_customers),
+        backgroundColor: clusterStats.map(s => colors[s.cluster_label] || '#6c757d'),
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { position: 'right' } },
+      cutout: '60%',
+    }
+  });
+}
+
+// ══════════════════════════════════════════
+// PCA 분석 실행
+// ══════════════════════════════════════════
+async function runAnalysis() {
+  const btn = document.getElementById('analyzeBtn');
+  const spinner = document.getElementById('spinner');
+  btn.disabled = true;
+  spinner.style.display = 'inline-block';
+
+  const payload = {
+    total_amount:   parseFloat(document.getElementById('f_total_amount').value)   || 0,
+    purchase_count: parseInt(document.getElementById('f_purchase_count').value)   || 0,
+    avg_amount:     parseFloat(document.getElementById('f_avg_amount').value)     || 0,
+    recency_days:   parseFloat(document.getElementById('f_recency_days').value)   || 0,
+    max_single:     parseFloat(document.getElementById('f_max_single').value)     || 0,
+    visit_count:    parseInt(document.getElementById('f_visit_count').value)      || 0,
+    avg_duration:   parseFloat(document.getElementById('f_avg_duration').value)   || 0,
+    click_count:    parseInt(document.getElementById('f_click_count').value)      || 0,
+    cart_add:       parseInt(document.getElementById('f_cart_add').value)         || 0,
+    review_count:   parseInt(document.getElementById('f_review_count').value)     || 0,
+    age:            parseFloat(document.getElementById('f_age').value)            || 30,
+    tenure_months:  parseFloat(document.getElementById('f_tenure_months').value)  || 0,
+  };
+
+  try {
+    const resp = await fetch('/api/v1/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!resp.ok) {
+      const err = await resp.json();
+      alert('분석 오류: ' + (err.detail || '알 수 없는 오류'));
+      return;
+    }
+    const data = await resp.json();
+    displayResult(data);
+  } catch (e) {
+    alert('서버 연결 오류: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    spinner.style.display = 'none';
+  }
+}
+
+function displayResult(data) {
+  document.getElementById('resultSection').style.display = 'flex';
+  document.getElementById('resultSection').style.flexWrap = 'wrap';
+
+  // 결과 요약
+  const clusterColors = ['text-primary', 'text-success', 'text-danger'];
+  const cc = clusterColors[data.cluster_label] || 'text-secondary';
+  document.getElementById('r_cluster_name').innerHTML =
+      `<span class="${cc}">${data.cluster_name}</span>`;
+  document.getElementById('r_anomaly').innerHTML = data.is_anomaly
+      ? '<span class="badge bg-danger">⚠️ 이상치</span>'
+      : '<span class="badge bg-success">✅ 정상</span>';
+  document.getElementById('r_anomaly_score').textContent =
+      data.anomaly_score.toExponential(4);
+  document.getElementById('r_pc1').textContent =
+      data.pc_values[0] ? data.pc_values[0].toFixed(4) : '—';
+  document.getElementById('r_pc2').textContent =
+      data.pc_values[1] ? data.pc_values[1].toFixed(4) : '—';
+  document.getElementById('r_evr').textContent =
+      (data.explained_var * 100).toFixed(2) + '%';
+
+  // Plotly 2D 산점도
+  const markerColor = data.is_anomaly ? 'red' : '#0d6efd';
+  Plotly.newPlot('pcScatterPlot', [{
+    x: [data.pc_values[0]],
+    y: [data.pc_values[1] || 0],
+    mode: 'markers',
+    type: 'scatter',
+    marker: { size: 16, color: markerColor, symbol: 'star',
+              line: { color: '#fff', width: 1.5 } },
+    name: '입력 고객',
+    text: [`클러스터: ${data.cluster_name}`],
+    hovertemplate: 'PC1: %{x:.4f}<br>PC2: %{y:.4f}<br>%{text}<extra></extra>',
+  }], {
+    title: { text: 'PCA 공간 위치', font: { size: 13 } },
+    xaxis: { title: 'PC1', zeroline: true },
+    yaxis: { title: 'PC2', zeroline: true },
+    margin: { t: 40, l: 50, r: 20, b: 45 },
+    paper_bgcolor: 'transparent',
+    plot_bgcolor: '#f8f9fa',
+  }, { responsive: true });
+
+  // Chart.js 기여도 바 차트
+  const contrib = data.feature_contrib;
+  const sorted = Object.entries(contrib)
+    .sort(([,a],[,b]) => b - a)
+    .slice(0, 8);
+  const labels = sorted.map(([k]) => k);
+  const values = sorted.map(([,v]) => v);
+
+  if (contribChartInstance) contribChartInstance.destroy();
+  const ctx = document.getElementById('contribChart').getContext('2d');
+  contribChartInstance = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label: 'PC1 기여도 (절댓값)',
+        data: values,
+        backgroundColor: 'rgba(13,110,253,0.65)',
+        borderColor: '#0d6efd',
+        borderWidth: 1,
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { beginAtZero: true, title: { display: true, text: '로딩 절댓값' } }
+      }
+    }
+  });
+
+  // 결과 영역으로 스크롤
+  document.getElementById('resultSection').scrollIntoView({ behavior: 'smooth' });
+}
+
+// ══════════════════════════════════════════
+// 이상치 목록 로드
+// ══════════════════════════════════════════
+async function loadAnomalies() {
+  const tbody = document.getElementById('anomalyTbody');
+  tbody.innerHTML = '<tr><td colspan="7" class="text-center py-3"><span class="spinner-border spinner-border-sm"></span> 로딩 중...</td></tr>';
+  try {
+    const resp = await fetch('/api/v1/anomalies?limit=15');
+    const data = await resp.json();
+    if (data.length === 0 || data[0]?.error) {
+      tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">데이터 없음 (DB 미연결 또는 데이터 미삽입)</td></tr>';
+      return;
+    }
+    tbody.innerHTML = data.map(r => `
+      <tr>
+        <td>${r.customer_id}</td>
+        <td><span class="badge bg-secondary">${r.segment || '—'}</span></td>
+        <td class="font-monospace text-danger small">${Number(r.anomaly_score).toExponential(3)}</td>
+        <td>${Number(r.total_amount || 0).toLocaleString()}원</td>
+        <td>${r.purchase_count || '—'}</td>
+        <td>${r.recency_days || '—'}일</td>
+        <td><span class="badge bg-dark">C${r.cluster_label}</span></td>
+      </tr>
+    `).join('');
+  } catch (e) {
+    tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-3">로드 실패: ${e.message}</td></tr>`;
+  }
+}
+
+function resetForm() {
+  const defaults = {
+    f_total_amount: 350000, f_purchase_count: 12, f_avg_amount: 29167,
+    f_recency_days: 8, f_max_single: 89000, f_visit_count: 25,
+    f_avg_duration: 18.5, f_click_count: 72, f_cart_add: 14,
+    f_review_count: 5, f_age: 32, f_tenure_months: 24
+  };
+  Object.entries(defaults).forEach(([id, val]) => {
+    const el = document.getElementById(id);
+    if (el) el.value = val;
+  });
+  document.getElementById('resultSection').style.display = 'none';
+}
+</script>
+{% endblock %}

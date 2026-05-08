@@ -1,0 +1,49 @@
+version: "3.9"
+
+services:
+  # ── PostgreSQL 데이터베이스
+  postgres:
+    image: postgres:16-alpine
+    container_name: pca-postgres
+    environment:
+      POSTGRES_DB:       analytics
+      POSTGRES_USER:     datauser
+      POSTGRES_PASSWORD: datapass
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./sql/create_tables.sql:/docker-entrypoint-initdb.d/01_create_tables.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U datauser -d analytics"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── FastAPI 애플리케이션
+  api:
+    build: .
+    container_name: pca-api
+    ports:
+      - "8000:8000"
+    environment:
+      DB_HOST:     postgres
+      DB_PORT:     5432
+      DB_NAME:     analytics
+      DB_USER:     datauser
+      DB_PASS:     datapass
+    volumes:
+      - ./models:/app/models    # 학습된 모델 공유
+      - ./outputs:/app/outputs  # 시각화 결과 공유
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: >
+      uvicorn app.main:app
+      --host 0.0.0.0
+      --port 8000
+      --workers 2
+      --reload
+
+volumes:
+  postgres_data:

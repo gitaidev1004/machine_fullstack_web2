@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+build/
+
+# 환경 변수 (실제 값 포함, 커밋 금지)
+.env
+
+# 학습된 모델 (용량이 크므로 제외)
+models/*.joblib
+models/*.pkl
+
+# 시각화 출력
+outputs/*.png
+outputs/*.html
+
+# IDE
+.vscode/
+.idea/
+*.code-workspace
+
+# macOS
+.DS_Store
+
+# Docker
+.docker/

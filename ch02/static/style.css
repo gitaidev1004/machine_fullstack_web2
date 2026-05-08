@@ -1,0 +1,75 @@
+/* static/style.css
+   스팸 분류 시스템 추가 스타일
+   2장 나이브 베이즈 — 스팸 분류 시스템
+*/
+
+/* 네비게이션 */
+.navbar {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+/* 카드 */
+.card {
+  border-radius: 10px;
+  border: 1px solid #dee2e6;
+}
+
+.card-header {
+  border-radius: 9px 9px 0 0 !important;
+  font-size: 0.95rem;
+  letter-spacing: 0.02em;
+}
+
+/* 텍스트에리어 포커스 */
+textarea:focus {
+  border-color: #0d6efd;
+  box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.15);
+}
+
+/* 진행 바 */
+.progress {
+  border-radius: 6px;
+  background-color: #f0f0f0;
+}
+
+.progress-bar {
+  font-size: 0.8rem;
+  font-weight: 600;
+  min-width: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+}
+
+/* 배지 */
+.badge {
+  font-size: 0.9rem !important;
+  padding: 0.4em 0.8em;
+}
+
+/* code 블록 */
+code {
+  background-color: #f8f9fa;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 0.8rem;
+  color: #d63384;
+  word-break: break-all;
+}
+
+/* 버튼 호버 트랜지션 */
+.btn {
+  transition: all 0.2s ease;
+}
+
+/* 반응형 */
+@media (max-width: 576px) {
+  .container {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  textarea {
+    font-size: 0.9rem;
+  }
+}

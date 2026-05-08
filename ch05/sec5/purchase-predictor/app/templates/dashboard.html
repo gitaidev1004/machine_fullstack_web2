@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>고객 구매 예측 대시보드</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+  <style>
+    body { background: #1a1a2e; color: #e0e0e0; }
+    .card { background: #16213e; border: 1px solid #0f3460; }
+    .card-header { background: #E65100 !important; }
+    .btn-predict { background: #E65100; border-color: #E65100; color: white; }
+    .btn-predict:hover { background: #BF360C; color: white; }
+    .seg-hot     { color: #FF6D00; font-weight: 700; }
+    .seg-warm    { color: #FFB300; font-weight: 700; }
+    .seg-cold    { color: #64B5F6; font-weight: 700; }
+    .seg-dormant { color: #9E9E9E; }
+    .prob-bar { height: 28px; border-radius: 14px; transition: width 0.8s ease; }
+    .form-control, .form-select {
+      background: #0f3460; color: #e0e0e0; border-color: #1a237e;
+    }
+    .form-control:focus, .form-select:focus {
+      background: #0f3460; color: #e0e0e0;
+      border-color: #E65100; box-shadow: 0 0 0 .25rem rgba(230,81,0,.25);
+    }
+    label { color: #9E9E9E; font-size: .9rem; }
+    .factor-item { font-size: .85rem; color: #ccc; }
+  </style>
+</head>
+<body>
+<nav class="navbar" style="background:#E65100;">
+  <div class="container-fluid">
+    <span class="navbar-brand text-white fw-bold">
+      <i class="bi bi-graph-up-arrow"></i> 고객 구매 예측 시스템
+      <small class="opacity-75">— LightGBM v1.0</small>
+    </span>
+    <span class="text-white small opacity-75">6장 실습 · 포트 8005</span>
+  </div>
+</nav>
+
+<div class="container-fluid py-3">
+  <div class="row g-3">
+
+    <!-- 입력 폼 -->
+    <div class="col-lg-5">
+      <div class="card">
+        <div class="card-header"><h6 class="text-white mb-0">
+          <i class="bi bi-person-fill"></i> 고객 정보 입력</h6>
+        </div>
+        <div class="card-body">
+          <div class="row g-2">
+            <div class="col-6">
+              <label>총 주문 횟수</label>
+              <input type="number" class="form-control form-control-sm" id="total_orders" value="15">
+            </div>
+            <div class="col-6">
+              <label>총 구매 금액 (원)</label>
+              <input type="number" class="form-control form-control-sm" id="total_spent" value="850000">
+            </div>
+            <div class="col-6">
+              <label>마지막 주문 후 경과일</label>
+              <input type="number" class="form-control form-control-sm" id="days_since" value="5">
+            </div>
+            <div class="col-6">
+              <label>최근 30일 주문 수</label>
+              <input type="number" class="form-control form-control-sm" id="orders_30d" value="3">
+            </div>
+            <div class="col-6">
+              <label>최근 7일 페이지 뷰</label>
+              <input type="number" class="form-control form-control-sm" id="page_views" value="25">
+            </div>
+            <div class="col-6">
+              <label>장바구니 추가 (7일)</label>
+              <input type="number" class="form-control form-control-sm" id="cart_adds" value="4">
+            </div>
+            <div class="col-6">
+              <label>이메일 오픈 (30일)</label>
+              <input type="number" class="form-control form-control-sm" id="email_opens" value="6">
+            </div>
+            <div class="col-6">
+              <label>이메일 클릭 (30일)</label>
+              <input type="number" class="form-control form-control-sm" id="email_clicks" value="2">
+            </div>
+            <div class="col-6">
+              <label>멤버십 등급</label>
+              <select class="form-select form-select-sm" id="tier">
+                <option>Bronze</option><option>Silver</option>
+                <option>Gold</option><option selected>VIP</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <label>RFM 총점 (3~15)</label>
+              <input type="number" class="form-control form-control-sm"
+                     id="rfm" value="12" min="3" max="15">
+            </div>
+          </div>
+          <button class="btn btn-predict w-100 mt-3" id="predictBtn">
+            <i class="bi bi-lightning-charge"></i> 구매 가능성 예측
+          </button>
+          <button class="btn btn-outline-warning w-100 mt-2" id="fiBtn">
+            <i class="bi bi-bar-chart-fill"></i> Feature Importance 보기
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 예측 결과 -->
+    <div class="col-lg-7">
+      <div class="card h-100">
+        <div class="card-header"><h6 class="text-white mb-0">
+          <i class="bi bi-pie-chart-fill"></i> 예측 결과 및 마케팅 전략</h6>
+        </div>
+        <div class="card-body">
+
+          <div id="placeholder" class="text-center py-5 text-muted">
+            <i class="bi bi-arrow-left-circle fs-1 d-block mb-2"></i>
+            고객 정보를 입력하고 예측 버튼을 누르세요
+          </div>
+
+          <div id="resultArea" style="display:none;">
+            <!-- 세그먼트 -->
+            <div class="d-flex align-items-center mb-3">
+              <span class="fs-3 fw-bold me-3" id="segBadge"></span>
+              <span class="text-muted small" id="segDesc"></span>
+            </div>
+
+            <!-- 확률 바 -->
+            <div class="mb-3">
+              <div class="d-flex justify-content-between mb-1 small">
+                <span>구매 확률</span>
+                <span id="probText" class="fw-bold"></span>
+              </div>
+              <div class="progress" style="height:28px; background:#0f3460;">
+                <div class="progress-bar prob-bar" id="probBar"></div>
+              </div>
+            </div>
+
+            <!-- 주요 요인 -->
+            <div class="mb-3">
+              <div class="fw-bold small mb-2" style="color:#FF6D00;">예측 주요 요인 (Top 5):</div>
+              <ul class="list-group list-group-flush" id="factorList"
+                  style="background:transparent;"></ul>
+            </div>
+
+            <!-- 권장 전략 -->
+            <div class="alert mt-2" id="recAlert">
+              <i class="bi bi-megaphone"></i>
+              <strong>권장 마케팅 전략:</strong>
+              <div id="recText" class="mt-1"></div>
+            </div>
+          </div>
+
+          <div id="errorAlert" class="alert alert-danger mt-2" style="display:none;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Feature Importance 이미지 -->
+    <div class="col-12" id="fiRow" style="display:none;">
+      <div class="card">
+        <div class="card-header"><h6 class="text-white mb-0">
+          Feature Importance (LightGBM)</h6>
+        </div>
+        <div class="card-body text-center">
+          <img id="fiImg" src="" class="img-fluid" style="max-height:450px;">
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+document.getElementById('predictBtn').addEventListener('click', async () => {
+  document.getElementById('errorAlert').style.display = 'none';
+  const rfm = +document.getElementById('rfm').value;
+  const payload = {
+    total_orders:           +document.getElementById('total_orders').value,
+    total_spent:            +document.getElementById('total_spent').value,
+    avg_order_value:        +document.getElementById('total_spent').value /
+                             Math.max(1, +document.getElementById('total_orders').value),
+    days_since_last_order:  +document.getElementById('days_since').value,
+    orders_last_30d:        +document.getElementById('orders_30d').value,
+    orders_last_90d:        +document.getElementById('orders_30d').value * 3,
+    page_views_7d:          +document.getElementById('page_views').value,
+    cart_adds_7d:           +document.getElementById('cart_adds').value,
+    email_opens_30d:        +document.getElementById('email_opens').value,
+    email_clicks_30d:       +document.getElementById('email_clicks').value,
+    recency_score:    Math.min(5, Math.max(1, Math.round(rfm / 3))),
+    frequency_score:  Math.min(5, Math.max(1, Math.round(rfm / 3))),
+    monetary_score:   Math.min(5, Math.max(1, rfm - Math.round(rfm/3)*2)),
+    fav_category:     '전자제품',
+    membership_tier:  document.getElementById('tier').value,
+    gender: 'M', age_group: '30s', region: '서울',
+  };
+
+  try {
+    const r = await fetch('/api/v1/predict/purchase', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(payload),
+    });
+    if (!r.ok) { const e = await r.json(); throw new Error(e.detail); }
+    const d = await r.json();
+
+    document.getElementById('placeholder').style.display  = 'none';
+    document.getElementById('resultArea').style.display   = 'block';
+
+    const pct = (d.purchase_probability * 100).toFixed(1);
+    document.getElementById('probText').textContent = pct + '%';
+
+    const segColors = {HOT:'seg-hot', WARM:'seg-warm', COLD:'seg-cold', DORMANT:'seg-dormant'};
+    const barColors = {HOT:'bg-danger', WARM:'bg-warning', COLD:'bg-info', DORMANT:'bg-secondary'};
+    const segEl = document.getElementById('segBadge');
+    segEl.textContent = d.segment;
+    segEl.className   = 'fs-3 fw-bold me-3 ' + (segColors[d.segment] || '');
+    document.getElementById('segDesc').textContent = d.segment_description;
+
+    const bar = document.getElementById('probBar');
+    bar.style.width = pct + '%';
+    bar.className   = 'progress-bar prob-bar ' + (barColors[d.segment] || 'bg-secondary');
+
+    document.getElementById('factorList').innerHTML =
+      d.top_factors.map(f =>
+        `<li class='list-group-item factor-item'
+             style='background:#0a2540;border-color:#1a237e;'>✦ ${f}</li>`
+      ).join('');
+
+    document.getElementById('recText').textContent = d.recommendation;
+    const al = document.getElementById('recAlert');
+    al.className = 'alert ' + (
+      d.segment === 'HOT'   ? 'alert-warning' :
+      d.segment === 'WARM'  ? 'alert-warning' :
+      d.segment === 'COLD'  ? 'alert-info' : 'alert-secondary'
+    );
+
+  } catch(e) {
+    document.getElementById('errorAlert').textContent    = '오류: ' + e.message;
+    document.getElementById('errorAlert').style.display  = 'block';
+    document.getElementById('resultArea').style.display  = 'none';
+    document.getElementById('placeholder').style.display = 'none';
+  }
+});
+
+document.getElementById('fiBtn').addEventListener('click', async () => {
+  const row = document.getElementById('fiRow');
+  if (row.style.display !== 'none') { row.style.display = 'none'; return; }
+  try {
+    const r = await fetch('/api/v1/feature-importance');
+    if (!r.ok) throw new Error('Feature Importance 조회 실패');
+    const d = await r.json();
+    document.getElementById('fiImg').src = d.image;
+    row.style.display = 'block';
+    row.scrollIntoView({behavior:'smooth'});
+  } catch(e) {
+    document.getElementById('errorAlert').textContent    = '오류: ' + e.message;
+    document.getElementById('errorAlert').style.display  = 'block';
+  }
+});
+</script>
+</body>
+</html>

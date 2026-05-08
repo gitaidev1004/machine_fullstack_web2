@@ -1,0 +1,13 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+model/saved/*.joblib
+model/saved/*.pkl
+data/raw/
+notebooks/*.png
+*.egg-info/
+dist/
+build/
+.pytest_cache/

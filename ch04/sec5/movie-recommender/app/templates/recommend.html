@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>영화 추천 시스템</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+  <style>
+    body { background: #E0F2F1; }
+    .card-hdr { background: #004D40 !important; }
+    .btn-rec  { background: #004D40; border-color: #004D40; color: white; }
+    .btn-rec:hover { background: #00695C; color: white; }
+    .movie-card { background: white; border-radius: 10px; padding: 14px;
+                  border-left: 4px solid #00897B; margin-bottom: 8px; }
+    .star-bar  { height: 8px; background: #e0e0e0; border-radius: 4px; }
+    .star-fill { height: 8px; background: #26A69A; border-radius: 4px; transition: width .5s; }
+    .genre-badge { font-size: .75rem; background: #E0F2F1; color: #004D40;
+                   padding: 2px 8px; border-radius: 10px; margin: 2px; display: inline-block; }
+    .similar-user { background: #F1FAF9; border-radius: 8px; padding: 8px 12px;
+                    margin-bottom: 6px; border: 1px solid #B2DFDB; }
+  </style>
+</head>
+<body>
+<div class="container py-4">
+  <div class="card shadow">
+    <div class="card-hdr p-3">
+      <h4 class="text-white mb-0"><i class="bi bi-film"></i> 영화 추천 시스템</h4>
+      <small class="text-light opacity-75">Collaborative Filtering (SVD + Content-Based Hybrid)</small>
+    </div>
+    <div class="card-body">
+
+      <!-- 입력 -->
+      <div class="row g-3 mb-4">
+        <div class="col-md-3">
+          <label class="form-label fw-bold">사용자 ID</label>
+          <input type="number" class="form-control" id="userId" value="42" min="1">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-bold">추천 수</label>
+          <select class="form-select" id="topN">
+            <option value="5">5편</option>
+            <option value="10" selected>10편</option>
+            <option value="20">20편</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-bold">장르 필터 (선택)</label>
+          <select class="form-select" id="genre">
+            <option value="">전체 장르</option>
+            <option>Action</option><option>Comedy</option><option>Drama</option>
+            <option>Sci-Fi</option><option>Thriller</option><option>Romance</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-bold">추천 방식</label>
+          <select class="form-select" id="modelType">
+            <option value="hybrid" selected>하이브리드</option>
+            <option value="svd">SVD만</option>
+            <option value="popular">인기도 기반</option>
+          </select>
+        </div>
+        <div class="col-12">
+          <button class="btn btn-rec px-5" id="recBtn">
+            <i class="bi bi-magic"></i> 영화 추천 받기
+          </button>
+        </div>
+      </div>
+
+      <!-- 결과 -->
+      <div id="result" style="display:none;">
+        <div class="row">
+          <div class="col-lg-8">
+            <h5 class="fw-bold" style="color:#004D40;">
+              <i class="bi bi-star-fill text-warning"></i>
+              추천 영화 목록 <small id="recCount" class="text-muted"></small>
+            </h5>
+            <div id="recList"></div>
+          </div>
+          <div class="col-lg-4">
+            <h5 class="fw-bold" style="color:#004D40;">
+              <i class="bi bi-people-fill"></i> 취향 유사 사용자
+            </h5>
+            <div id="similarUsers"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="errorAlert" class="alert alert-danger mt-3" style="display:none;"></div>
+    </div>
+  </div>
+  <div class="text-center mt-3 text-muted small">
+    7장 실습 | FastAPI + Surprise SVD | <a href="/docs">API 문서</a>
+  </div>
+</div>
+
+<script>
+document.getElementById('recBtn').addEventListener('click', async () => {
+  document.getElementById('errorAlert').style.display = 'none';
+  const payload = {
+    user_id:    +document.getElementById('userId').value,
+    top_n:      +document.getElementById('topN').value,
+    genre:      document.getElementById('genre').value || null,
+    model_type: document.getElementById('modelType').value,
+  };
+  try {
+    const r    = await fetch('/api/v1/recommend', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(payload)
+    });
+    if (!r.ok) { const e = await r.json(); throw new Error(e.detail); }
+    const data = await r.json();
+
+    document.getElementById('result').style.display = 'block';
+    document.getElementById('recCount').textContent = `(${data.total_returned}편)`;
+
+    document.getElementById('recList').innerHTML = data.recommendations.map(m => `
+      <div class='movie-card'>
+        <div class='d-flex justify-content-between'>
+          <div>
+            <span class='fw-bold'>${m.rank}. ${m.title}</span>
+            <div class='mt-1'>
+              ${m.genres.split('|').map(g=>`<span class='genre-badge'>${g}</span>`).join('')}
+            </div>
+          </div>
+          <div class='text-end'>
+            <div class='fw-bold' style='color:#004D40;font-size:1.1rem;'>${m.pred_rating.toFixed(2)}점</div>
+          </div>
+        </div>
+        <div class='mt-2'><div class='star-bar'>
+          <div class='star-fill' style='width:${m.pred_rating/5*100}%'></div>
+        </div></div>
+        <small class='text-muted mt-1 d-block'><i class='bi bi-info-circle'></i> ${m.reason}</small>
+      </div>
+    `).join('');
+
+    document.getElementById('similarUsers').innerHTML = data.similar_users.map(u => `
+      <div class='similar-user'>
+        <i class='bi bi-person-fill' style='color:#00897B;'></i> 사용자 ${u.user_id}
+        <span class='float-end badge' style='background:#00897B;'>
+          유사도 ${(u.similarity*100).toFixed(1)}%
+        </span>
+      </div>
+    `).join('');
+  } catch(e) {
+    document.getElementById('errorAlert').textContent    = '오류: ' + e.message;
+    document.getElementById('errorAlert').style.display  = 'block';
+    document.getElementById('result').style.display      = 'none';
+  }
+});
+</script>
+</body>
+</html>
